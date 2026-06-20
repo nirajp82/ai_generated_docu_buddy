@@ -1,0 +1,55 @@
+## Build
+bin/
+obj/
+out/
+
+## IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+
+## Secrets & API Keys — NEVER commit these
+.env
+.env.*
+.env.local
+*.env
+appsettings.local.json
+appsettings.*.local.json
+appsettings.Production.json
+openrouter.local.json
+**/openrouter.local.json
+secrets.json
+**/secrets/
+*.pem
+*.key
+*.pfx
+sk-or-*.txt
+
+## Keep the template — safe to commit
+!openrouter.local.json.example
+!**/openrouter.local.json.example
+
+## Node
+node_modules/
+web/dist/
+
+## OS
+Thumbs.db
+.DS_Store
+Desktop.ini
+
+## Logs & temp
+*.log
+logs/
+tmp/
+temp/
+
+## Test / coverage
+TestResults/
+coverage/
+*.Coverage
+
+## User-specific Cursor/AI
+.cursor/

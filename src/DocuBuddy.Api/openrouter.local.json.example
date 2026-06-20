@@ -1,0 +1,6 @@
+{
+  "OpenRouter": {
+    "ApiKey": "",
+    "Model": "google/gemini-2.0-flash-exp:free"
+  }
+}
