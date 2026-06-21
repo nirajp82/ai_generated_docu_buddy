@@ -4,8 +4,9 @@ import { AlertCircle, BookOpen, HelpCircle, Settings, X } from 'lucide-react';
 import { api, ApiError } from './api/client';
 import { ChatPanel } from './components/ChatPanel';
 import { Header } from './components/Header';
-import { InsightsPanel } from './components/InsightsPanel';
-import { ModelGuideModal } from './components/ModelGuideModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { InsightsPanel, type InsightMode } from './components/InsightsPanel';
+import { ResizableWorkspace } from './components/ResizableWorkspace';
 import { SettingsModal } from './components/SettingsModal';
 import { SetupGuidePanel } from './components/SetupGuidePanel';
 import { SourcePanel } from './components/SourcePanel';
@@ -24,23 +25,24 @@ import {
   type ChatMessage,
   type DocumentSession,
   type HealthStatus,
+  type ModelInfo,
 } from './types';
 
-type InsightTab = 'summary' | 'faq';
-type LoadingType = InsightTab | 'document' | 'chat' | null;
+type LoadingType = InsightMode | 'chat' | 'upload' | null;
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelBusy, setModelBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [session, setSession] = useState<DocumentSession | null>(null);
   const [insightContent, setInsightContent] = useState<string | null>(null);
-  const [insightTab, setInsightTab] = useState<InsightTab>('summary');
+  const [insightMode, setInsightMode] = useState<InsightMode>(null);
   const [loading, setLoading] = useState<LoadingType>(null);
   const [error, setError] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [configFileName, setConfigFileName] = useState('openrouter.local.json');
   const [theme, setTheme] = useState<ThemePreference>(getStoredTheme);
-  const [showModelGuide, setShowModelGuide] = useState(false);
 
   useEffect(() => {
     applyTheme(theme);
@@ -59,14 +61,16 @@ export default function App() {
       setConfigFileName(h.configFileName);
 
       const knownModels = await api.getModels().catch(() => []);
+      setModels(knownModels);
       const knownIds = new Set(knownModels.map((m) => m.id));
       const serverModel = h.configuredModel ?? defaultSettings().model;
+      const normalized = knownIds.has(serverModel) ? serverModel : defaultSettings().model;
 
       setSettings((prev) => ({
         ...prev,
-        model: knownIds.has(serverModel) ? serverModel : prev.model,
-        useCustomModel: !knownIds.has(serverModel),
-        customModel: knownIds.has(serverModel) ? prev.customModel : serverModel,
+        model: normalized,
+        useCustomModel: false,
+        customModel: '',
       }));
     } catch {
       setHealth(null);
@@ -115,7 +119,7 @@ export default function App() {
 
   const handleUpload = async (file: File) => {
     if (!requireApiKey()) return;
-    setLoading('document');
+    setLoading('upload');
     setError(null);
     try {
       const result = await api.uploadFile(file);
@@ -131,7 +135,7 @@ export default function App() {
 
   const handleUrl = async (url: string) => {
     if (!requireApiKey()) return;
-    setLoading('document');
+    setLoading('upload');
     setError(null);
     try {
       const result = await api.ingestUrl(url);
@@ -171,10 +175,45 @@ export default function App() {
     }
   };
 
+  const handleSelectModel = useCallback(async (modelId: string) => {
+    const next: AppSettings = {
+      ...settings,
+      model: modelId,
+      useCustomModel: false,
+      customModel: '',
+    };
+    setSettings(next);
+    localStorage.setItem('docubuddy-model', modelId);
+    if (health?.hasApiKey && health.isKeyValid) {
+      setModelBusy(true);
+      setError(null);
+      try {
+        await api.saveModel(modelId);
+        await loadHealth();
+      } catch (err) {
+        handleError(err);
+      } finally {
+        setModelBusy(false);
+      }
+    } else {
+      setShowSettings(true);
+    }
+  }, [settings, health, loadHealth]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'docubuddy-model-changed' && typeof event.data.model === 'string') {
+        handleSelectModel(event.data.model);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [handleSelectModel]);
+
   const handleDocSummary = async () => {
     if (!session || !requireApiKey()) return;
-    setLoading('document');
-    setInsightTab('summary');
+    setLoading('document-summary');
+    setInsightMode('document-summary');
     setError(null);
     try {
       const result = await api.summarizeDocument(session.id);
@@ -189,7 +228,8 @@ export default function App() {
 
   const handleChatSummary = async () => {
     if (!session || !requireApiKey()) return;
-    setLoading('summary');
+    setLoading('chat-summary');
+    setInsightMode('chat-summary');
     setError(null);
     try {
       const result = await api.summarizeChat(session.id);
@@ -204,6 +244,7 @@ export default function App() {
   const handleFaq = async () => {
     if (!session || !requireApiKey()) return;
     setLoading('faq');
+    setInsightMode('faq');
     setError(null);
     try {
       const result = await api.generateFaq(session.id);
@@ -233,24 +274,8 @@ export default function App() {
     await loadHealth();
   };
 
-  const handleSelectModel = async (modelId: string) => {
-    const next: AppSettings = {
-      ...settings,
-      model: modelId,
-      useCustomModel: false,
-      customModel: '',
-    };
-    setSettings(next);
-    if (health?.hasApiKey && health.isKeyValid) {
-      try {
-        await handleSaveSettings(next);
-      } catch (err) {
-        handleError(err);
-        setShowSettings(true);
-      }
-    } else {
-      setShowSettings(true);
-    }
+  const openModelComparison = () => {
+    window.open('/models', '_blank', 'noopener,noreferrer');
   };
 
   const handleNewDocument = () => {
@@ -262,15 +287,19 @@ export default function App() {
   const isBusy = loading !== null;
 
   return (
-    <div className="mesh-bg flex min-h-screen flex-col">
+    <div className={`mesh-bg flex flex-col ${session ? 'h-dvh max-h-dvh overflow-hidden' : 'min-h-screen'}`}>
       <Header
         hasApiKey={!!aiReady}
         onOpenSettings={() => setShowSettings(true)}
-        onOpenModelGuide={() => setShowModelGuide(true)}
+        onOpenModelGuide={openModelComparison}
         onNewDocument={handleNewDocument}
         hasSession={!!session}
         theme={theme}
         onThemeChange={setTheme}
+        models={models}
+        currentModel={resolveModel(settings)}
+        onModelChange={handleSelectModel}
+        modelBusy={modelBusy}
       />
 
       {health && !health.hasApiKey && (
@@ -323,7 +352,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4 md:p-6 lg:gap-6">
+      <main className={`mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4 md:p-6 lg:gap-6 ${session ? 'min-h-0 overflow-y-auto lg:overflow-hidden' : ''}`}>
         {!session ? (
           <div className="flex flex-1 flex-col items-center justify-center py-8">
             <motion.div
@@ -333,10 +362,10 @@ export default function App() {
               className="mb-8 text-center"
             >
               <h2 className="bg-gradient-to-r from-[var(--color-text-primary)] via-[var(--color-accent-cyan)] to-[var(--color-accent-violet)] bg-clip-text text-3xl font-bold tracking-tight text-transparent md:text-4xl">
-                Where Enterprise Meets Edgy
+                Understand any document in seconds
               </h2>
               <p className="mx-auto mt-3 max-w-lg text-sm text-[var(--color-text-secondary)] md:text-base">
-                Upload any document, paste a URL, and let DocuBuddy summarize, analyze, and answer questions with ChatBuddy — all powered by OpenRouter AI.
+                Upload a PDF, DOCX, or web page — then summarize, analyze, and ask questions with source-aware AI.
               </p>
             </motion.div>
 
@@ -355,7 +384,7 @@ export default function App() {
               <UploadPanel
                 onUpload={handleUpload}
                 onUrlSubmit={handleUrl}
-                isLoading={loading === 'document'}
+                isLoading={loading === 'upload'}
                 disabled={!aiReady}
               />
             </motion.div>
@@ -388,7 +417,7 @@ export default function App() {
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setShowModelGuide(true)}
+                onClick={openModelComparison}
                 className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-900)]/60 px-4 py-2.5 text-sm text-[var(--color-text-secondary)] transition-all hover:border-[var(--color-accent-violet)]/30 hover:text-[var(--color-accent-violet)]"
               >
                 <HelpCircle className="h-4 w-4" />
@@ -406,38 +435,42 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="grid flex-1 gap-4 lg:grid-cols-12 lg:gap-6">
-            <div className="glass-panel gradient-border rounded-2xl p-5 lg:col-span-3 lg:p-6">
-              <SourcePanel session={session} onDelete={handleDelete} />
-            </div>
-
-            <div className="glass-panel gradient-border rounded-2xl p-5 lg:col-span-5 lg:p-6">
-              <ChatPanel
-                messages={session.messages}
-                onSend={handleSendMessage}
-                isLoading={loading === 'chat'}
-                documentTitle={session.title}
-              />
-            </div>
-
-            <div className="glass-panel gradient-border rounded-2xl p-5 lg:col-span-4 lg:p-6">
-              <InsightsPanel
-                activeTab={insightTab}
-                onTabChange={setInsightTab}
-                content={insightContent ?? session.summary ?? null}
-                isLoading={isBusy && loading !== 'chat'}
-                loadingType={loading === 'chat' ? null : loading}
-                onGenerateDocumentSummary={handleDocSummary}
-                onGenerateChatSummary={handleChatSummary}
-                onGenerateFaq={handleFaq}
-                hasMessages={session.messages.length > 0}
-              />
-            </div>
-          </div>
+          <ErrorBoundary fallbackTitle="Workspace failed to load">
+            <ResizableWorkspace
+              key={session.id}
+              source={<SourcePanel session={session} onDelete={handleDelete} />}
+              chat={
+                <ChatPanel
+                  messages={session.messages ?? []}
+                  onSend={handleSendMessage}
+                  isLoading={loading === 'chat'}
+                  documentTitle={session.title}
+                />
+              }
+              insights={
+                <InsightsPanel
+                  mode={insightMode}
+                  content={insightContent ?? session.summary ?? null}
+                  isLoading={isBusy && loading !== 'chat'}
+                  loadingMode={
+                    loading === 'document-summary' ||
+                    loading === 'chat-summary' ||
+                    loading === 'faq'
+                      ? loading
+                      : null
+                  }
+                  onGenerateDocumentSummary={handleDocSummary}
+                  onGenerateChatSummary={handleChatSummary}
+                  onGenerateFaq={handleFaq}
+                  hasMessages={(session.messages ?? []).length > 0}
+                />
+              }
+            />
+          </ErrorBoundary>
         )}
       </main>
 
-      <footer className="border-t border-[var(--color-border-subtle)] py-5 text-center">
+      <footer className="shrink-0 border-t border-[var(--color-border-subtle)] py-5 text-center">
         <p className="text-xs text-[var(--color-text-muted)]">
           DocuBuddy · Enterprise Document Intelligence · ASP.NET Core & React
         </p>
@@ -458,15 +491,7 @@ export default function App() {
           hasExistingKey={!!health?.hasApiKey}
           onSave={handleSaveSettings}
           onClose={() => setShowSettings(false)}
-          onOpenModelGuide={() => { setShowSettings(false); setShowModelGuide(true); }}
-        />
-      )}
-
-      {showModelGuide && (
-        <ModelGuideModal
-          currentModel={resolveModel(settings)}
-          onSelectModel={handleSelectModel}
-          onClose={() => setShowModelGuide(false)}
+          onOpenModelGuide={openModelComparison}
         />
       )}
     </div>

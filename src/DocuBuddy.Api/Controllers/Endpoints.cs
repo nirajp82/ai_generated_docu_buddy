@@ -277,6 +277,14 @@ public static class SettingsEndpoints
 
             var model = string.IsNullOrWhiteSpace(request.Model) ? ai.GetEffectiveModel() : request.Model.Trim();
 
+            if (!OpenRouterModels.IsAllowed(model))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"Model '{model}' is not supported. Choose a model from the dropdown or /models page."
+                });
+            }
+
             await configStore.SaveAsync(apiKey, model, ct);
 
             ai.SetRuntimeApiKey(apiKey);
@@ -297,6 +305,35 @@ public static class SettingsEndpoints
             }
 
             return Results.Ok(new SaveSettingsResponse(true, true, validation.Message));
+        });
+
+        group.MapPost("/model", async (
+            ModelOnlyRequest request,
+            IOpenRouterService ai,
+            IOpenRouterConfigStore configStore,
+            OpenRouterHealthState healthState,
+            CancellationToken ct) =>
+        {
+            var apiKey = ai.GetEffectiveApiKey();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return Results.BadRequest(new { error = "Configure your OpenRouter API key first." });
+            }
+
+            var model = OpenRouterModels.NormalizeModel(request.Model);
+            if (!OpenRouterModels.IsAllowed(model))
+            {
+                return Results.BadRequest(new { error = "Invalid model selected." });
+            }
+
+            await configStore.SaveAsync(apiKey, model, ct);
+            ai.SetRuntimeModel(model);
+
+            healthState.HasApiKey = true;
+            healthState.KeySource = configStore.ConfigFileName;
+            healthState.ConfigFilePath = configStore.ConfigFilePath;
+
+            return Results.Ok(new SaveSettingsResponse(true, healthState.IsKeyValid, $"Model set to {model}"));
         });
     }
 

@@ -42,3 +42,5 @@ public record SettingsResponse(
 public record ModelInfoResponse(string Id, string Label, string Category);
 
 public record SaveSettingsResponse(bool Configured, bool IsKeyValid, string Message);
+
+public record ModelOnlyRequest(string Model);

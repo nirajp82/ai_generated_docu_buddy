@@ -85,7 +85,7 @@ export interface AppSettings {
 
 export const CUSTOM_MODEL_VALUE = '__custom__';
 
-export const DEFAULT_MODEL = 'google/gemini-2.0-flash-exp:free';
+export const DEFAULT_MODEL = 'openai/gpt-oss-120b:free';
 
 export function resolveModel(settings: AppSettings): string {
   if (settings.useCustomModel && settings.customModel.trim())

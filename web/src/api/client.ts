@@ -52,6 +52,22 @@ export const api = {
     });
   },
 
+  async saveModel(model: string): Promise<SaveSettingsResult> {
+    try {
+      return await request('/api/settings/model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model }),
+      });
+    } catch {
+      return request('/api/settings/api-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model }),
+      });
+    }
+  },
+
   async listSessions(): Promise<DocumentSession[]> {
     return request('/api/documents');
   },

@@ -1,6 +1,6 @@
 {
   "OpenRouter": {
     "ApiKey": "",
-    "Model": "google/gemini-2.0-flash-exp:free"
+    "Model": "openai/gpt-oss-120b:free"
   }
 }

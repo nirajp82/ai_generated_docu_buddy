@@ -12,7 +12,7 @@ public static class ConfigTemplateEndpoints
                 {
                   "OpenRouter": {
                     "ApiKey": "sk-or-v1-PASTE-YOUR-KEY-HERE",
-                    "Model": "google/gemini-2.0-flash-exp:free"
+                    "Model": "openai/gpt-oss-120b:free"
                   }
                 }
                 """;

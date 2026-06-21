@@ -14,44 +14,31 @@ export interface ModelGuideEntry {
 }
 
 /** Best free model for DocuBuddy: summaries, Q&A, and FAQ from documents */
-export const RECOMMENDED_MODEL = 'google/gemini-2.0-flash-exp:free';
+export const RECOMMENDED_MODEL = 'openai/gpt-oss-120b:free';
 
 export const MODEL_GUIDE_INTRO = {
   title: 'Which AI model should I pick?',
   summary:
-    'DocuBuddy reads your document and asks an AI to summarize it or answer questions. Think of each model as a different assistant — some are faster, some think more deeply, and some handle long documents better.',
+    'DocuBuddy reads your document and asks an AI to summarize it or answer questions. Each model has different speed, quality, and context limits.',
   recommendation:
-    'For most users, we recommend Gemini 2.0 Flash (Free). It is fast, handles long documents well, and gives clear summaries and answers — ideal for DocuBuddy.',
-  tip: 'All models listed here are free on OpenRouter. You can switch anytime in Settings with no extra cost.',
+    'For most users, we recommend GPT-OSS 120B (Free). It is reliable on OpenRouter, gives strong summaries, and handles document Q&A well.',
+  tip: 'All models listed here are free on OpenRouter. Switch anytime from the header dropdown or this page.',
 };
 
 export const MODEL_GUIDE: ModelGuideEntry[] = [
   {
-    id: 'google/gemini-2.0-flash-exp:free',
-    label: 'Gemini 2.0 Flash (Free)',
-    category: 'Google',
-    simpleDescription: 'Google\'s fast, smart model — great all-rounder for reading documents and chatting.',
-    strengths: ['Very fast responses', 'Strong at summarizing long text', 'Clear, easy-to-read answers', 'Handles large documents well'],
-    weaknesses: ['Experimental — may change over time', 'Less "deep reasoning" than the biggest models'],
-    bestFor: ['Document summaries', 'ChatBuddy Q&A', 'FAQ generation', 'Everyday document work'],
-    speed: 'Fast',
-    quality: 'Excellent',
-    contextSize: '1M tokens',
-    docuBuddyScore: 95,
-    recommended: true,
-  },
-  {
     id: 'openai/gpt-oss-120b:free',
     label: 'GPT-OSS 120B (Free)',
     category: 'Flagship',
-    simpleDescription: 'OpenAI\'s large open model — powerful thinking for complex documents.',
-    strengths: ['Excellent reasoning', 'Very detailed analysis', 'Good with nuanced questions', 'Strong tool-use capabilities'],
-    weaknesses: ['Slower than Flash models', 'Can be verbose', 'May use a "thinking" step before answering'],
-    bestFor: ['Complex legal or technical docs', 'Deep analysis', 'Hard questions needing careful reasoning'],
+    simpleDescription: 'OpenAI\'s large open model — reliable, strong reasoning for summaries and Q&A.',
+    strengths: ['Excellent reasoning', 'Stable on OpenRouter', 'Detailed analysis', 'Strong for document Q&A'],
+    weaknesses: ['Slower than small Flash models', 'Can be verbose'],
+    bestFor: ['Document summaries', 'ChatBuddy Q&A', 'FAQ generation', 'Everyday document work'],
     speed: 'Medium',
     quality: 'Excellent',
     contextSize: '131K tokens',
-    docuBuddyScore: 88,
+    docuBuddyScore: 95,
+    recommended: true,
   },
   {
     id: 'meta-llama/llama-3.3-70b-instruct:free',

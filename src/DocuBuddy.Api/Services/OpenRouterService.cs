@@ -51,7 +51,7 @@ public class OpenRouterService : IOpenRouterService
     }
 
     public string GetEffectiveModel() =>
-        _runtime.Model ?? _options.Model;
+        OpenRouterModels.NormalizeModel(_runtime.Model ?? _options.Model);
 
     public bool HasApiKey => !string.IsNullOrWhiteSpace(GetEffectiveApiKey());
 

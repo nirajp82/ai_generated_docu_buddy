@@ -28,27 +28,20 @@ export function ChatPanel({ messages, onSend, isLoading, disabled, documentTitle
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Bot className="h-4 w-4 text-[var(--color-accent-violet)]" />
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              ChatBuddy
-            </h2>
-          </div>
-          {documentTitle && (
-            <p className="mt-1 truncate text-xs text-[var(--color-text-muted)]">
-              Reading: <span className="text-[var(--color-text-secondary)]">{documentTitle}</span>
-            </p>
-          )}
-        </div>
-        <span className="rounded-full bg-[var(--color-accent-violet)]/10 px-2.5 py-1 text-[10px] font-medium text-[var(--color-accent-violet)] ring-1 ring-[var(--color-accent-violet)]/20">
-          Source-aware
-        </span>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-4 shrink-0">
+        {documentTitle ? (
+          <p className="truncate text-xs text-[var(--color-text-muted)]">
+            Reading: <span className="text-[var(--color-text-secondary)]">{documentTitle}</span>
+          </p>
+        ) : (
+          <span className="inline-flex rounded-full bg-[var(--color-accent-violet)]/10 px-2.5 py-1 text-[10px] font-medium text-[var(--color-accent-violet)] ring-1 ring-[var(--color-accent-violet)]/20">
+            Source-aware
+          </span>
+        )}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-950)]/50 p-4">
+      <div className="panel-scroll min-h-0 flex-1 overflow-x-hidden space-y-4 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-950)]/50 p-4">
         {messages.length === 0 && !isLoading && (
           <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-accent-violet)]/10">
@@ -66,7 +59,7 @@ export function ChatPanel({ messages, onSend, isLoading, disabled, documentTitle
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={`animate-fade-in flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
+            className={`animate-fade-in flex min-w-0 gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
           >
             <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
               msg.role === 'user'
@@ -75,13 +68,13 @@ export function ChatPanel({ messages, onSend, isLoading, disabled, documentTitle
             }`}>
               {msg.role === 'user' ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
             </div>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+            <div className={`min-w-0 rounded-2xl px-4 py-3 ${
               msg.role === 'user'
-                ? 'bg-[var(--color-accent-cyan)]/10 ring-1 ring-[var(--color-accent-cyan)]/15'
-                : 'bg-[var(--color-surface-800)] ring-1 ring-[var(--color-border-subtle)]'
+                ? 'max-w-[85%] bg-[var(--color-accent-cyan)]/10 ring-1 ring-[var(--color-accent-cyan)]/15'
+                : 'max-w-full flex-1 bg-[var(--color-surface-800)] ring-1 ring-[var(--color-border-subtle)]'
             }`}>
               {msg.role === 'assistant' ? (
-                <MarkdownContent content={msg.content} />
+                <MarkdownContent content={msg.content} variant="chat" />
               ) : (
                 <p className="text-sm leading-relaxed text-[var(--color-text-primary)]">{msg.content}</p>
               )}
@@ -106,7 +99,7 @@ export function ChatPanel({ messages, onSend, isLoading, disabled, documentTitle
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
+      <form onSubmit={handleSubmit} className="mt-4 shrink-0 flex gap-2">
         <input
           type="text"
           value={input}

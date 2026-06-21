@@ -17,6 +17,22 @@ public class OpenRouterStartupValidator(
 
         healthState.ConfigFilePath = configStore.ConfigFilePath;
 
+        var configuredModel = configuration[$"{OpenRouterOptions.SectionName}:Model"];
+        if (OpenRouterModels.IsDeprecated(configuredModel) && configStore.ConfigFileExists())
+        {
+            var storedApiKey = configuration[$"{OpenRouterOptions.SectionName}:ApiKey"] ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(storedApiKey))
+            {
+                await configStore.SaveAsync(storedApiKey, OpenRouterModels.DefaultModel, cancellationToken);
+                openRouter.SetRuntimeModel(OpenRouterModels.DefaultModel);
+                logger.LogWarning(
+                    "Deprecated model {OldModel} replaced with {NewModel} in {ConfigFile}",
+                    configuredModel,
+                    OpenRouterModels.DefaultModel,
+                    configStore.ConfigFileName);
+            }
+        }
+
         var apiKey = configuration[$"{OpenRouterOptions.SectionName}:ApiKey"];
 
         if (string.IsNullOrWhiteSpace(apiKey))
