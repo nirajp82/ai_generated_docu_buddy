@@ -1,8 +1,70 @@
 # DocuBuddy
 
-**Enterprise document intelligence** — upload PDFs, DOCX, text files, or public URLs. Get AI-powered summaries, chat with **ChatBuddy** about your source, and generate conversation summaries or FAQs.
+**Understand any document in seconds** — upload PDFs, DOCX, text files, or public URLs. Summarize with AI, chat with **ChatBuddy** (source-aware Q&A), and generate conversation briefs or FAQs.
 
-> *Where Enterprise Meets Edgy*
+![DocuBuddy welcome screen — upload a document or paste a URL](docs/screenshots/01-welcome.png)
+
+## What it does
+
+DocuBuddy is a **three-panel workspace** for document intelligence:
+
+| Panel | Purpose |
+|-------|---------|
+| **Source** | View uploaded file metadata, character count, and auto-generated document summary |
+| **ChatBuddy** | Ask questions grounded in your document — answers cite the source content |
+| **Insights** | One-click **Document Summary**, **Conversation Brief**, or **FAQ Generator** |
+
+The backend extracts text from your file, stores a session in memory, and sends prompts to [OpenRouter.ai](https://openrouter.ai) using the model you select in the header.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Upload PDF / URL] --> B[API extracts text]
+    B --> C[Session stored]
+    C --> D[ChatBuddy / Insights]
+    D --> E[OpenRouter AI]
+    E --> F[Markdown response in UI]
+```
+
+### 1. Upload or fetch a document
+
+Drag and drop a file, browse, or paste a public URL. Supported formats: PDF, DOCX, TXT, MD, CSV, JSON, XML, HTML, and more.
+
+![Welcome screen with upload panel](docs/screenshots/01-welcome.png)
+
+### 2. Work in the resizable workspace
+
+After upload, three columns appear. Drag the grips between panels to resize. Use the panel header icons to collapse columns and **Restore layout** when you want everything back.
+
+![Three-panel workspace with Source, ChatBuddy, and Insights](docs/screenshots/02-workspace.png)
+
+![Collapsed Source and Insights panels — ChatBuddy expanded](docs/screenshots/03-collapsed-panels.png)
+
+### 3. Configure OpenRouter
+
+Add your API key once via **Settings** (gear icon) or `openrouter.local.json`. Pick a free model from the header dropdown; open **Compare models** for a full comparison page.
+
+![Settings modal — API key and model configuration](docs/screenshots/04-settings.png)
+
+![Model comparison page — free OpenRouter models](docs/screenshots/05-model-comparison.png)
+
+### 4. Chat and generate insights
+
+- **ChatBuddy** — ask anything about the document; responses render as markdown (tables, lists, code).
+- **Insights** — choose one action card; results appear in the panel below.
+
+---
+
+## Features
+
+- **Multi-format ingestion** — PDF, DOCX, TXT, MD, CSV, JSON, XML, HTML, RTF, LOG, and public URLs
+- **Source-aware ChatBuddy** — answers grounded in uploaded content
+- **AI Insights** — document summary, conversation brief, FAQ generator
+- **Model selector** — switch free OpenRouter models from the header; compare models in a dedicated tab
+- **Collapsible workspace** — hide/show panels, restore default layout
+- **Dark / light / system theme**
+- **Enterprise API** — rate limiting, health checks, structured logging, security headers ([details](docs/ENTERPRISE.md))
 
 ## Stack
 
@@ -12,35 +74,26 @@
 | Frontend | React 19 + TypeScript + Vite + Tailwind CSS v4 |
 | AI | [OpenRouter.ai](https://openrouter.ai) (free models supported) |
 
-## Features
-
-- **Multi-format ingestion** — PDF, DOCX, TXT, MD, CSV, JSON, XML, HTML, and public URLs
-- **Document summary** — structured executive summary with key points
-- **ChatBuddy** — source-aware Q&A grounded in your document
-- **Chat summary** — briefing of everything discussed so far
-- **FAQ generation** — auto-generated Q&A from document + chat context
-- **OpenRouter integration** — use any free model (Gemini Flash, Llama, Mistral, etc.)
-
 ## Prerequisites
 
 - [.NET 9 SDK](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/)
 - [OpenRouter API key](https://openrouter.ai/keys) (free tier available)
 
-## Quick Start
+## Quick start
 
 ### 1. Start the API
 
-```bash
+```powershell
 cd src/DocuBuddy.Api
 dotnet run
 ```
 
-API runs at `http://localhost:5086`
+API: `http://localhost:5086`
 
 ### 2. Start the frontend
 
-```bash
+```powershell
 cd web
 npm install
 npm run dev
@@ -50,64 +103,102 @@ Open `http://localhost:5173`
 
 ### 3. Configure OpenRouter
 
-1. Click the **Settings** gear icon
-2. Paste your OpenRouter API key (`sk-or-v1-...`)
-3. Select a free model (Gemini 2.0 Flash recommended)
-4. Save
+Copy the example config and add your key:
 
-Alternatively, set the key in `src/DocuBuddy.Api/appsettings.Development.json`:
+```powershell
+cd src/DocuBuddy.Api
+copy openrouter.local.json.example openrouter.local.json
+```
+
+Edit `openrouter.local.json`:
 
 ```json
 {
   "OpenRouter": {
-    "ApiKey": "sk-or-v1-your-key-here"
+    "ApiKey": "sk-or-v1-your-key-here",
+    "Model": "openai/gpt-oss-120b:free"
   }
 }
 ```
 
-## Usage
+Or use **Settings** in the web UI — the key is validated against OpenRouter and saved to the same file.
 
-1. **Upload** a PDF/DOCX/text file, or paste a **public URL**
-2. Click **Doc Summary** to generate an AI summary
+**Windows shortcut:** double-click `start.bat` to launch both servers.
+
+## Usage walkthrough
+
+1. **Upload** a PDF/DOCX/text file or paste a **public URL**
+2. Review **Source** metadata and optional document summary
 3. Ask **ChatBuddy** questions about the content
-4. Generate **Chat Summary** or **FAQ** from your conversation
+4. Run **Insights** actions (summary, conversation brief, FAQ)
+5. Switch **models** from the header if you want to compare quality or speed
 
-## Project Structure
+## Project structure
 
 ```
 DocuBuddy/
-├── src/DocuBuddy.Api/          # ASP.NET Core Web API
-│   ├── Controllers/            # Minimal API endpoints
-│   ├── Services/               # Document parsing, OpenRouter AI
-│   └── Models/                 # DTOs and domain models
-├── web/                        # React frontend
-│   └── src/
-│       ├── components/         # UI components
-│       └── api/                # API client
+├── docs/
+│   ├── screenshots/          # UI screenshots (see capture script below)
+│   ├── TUTORIAL.md           # Beginner's end-to-end guide
+│   ├── ENTERPRISE.md         # Backend hardening notes
+│   └── scripts/
+│       └── capture-screenshots.mjs
+├── src/DocuBuddy.Api/        # ASP.NET Core Web API
+│   ├── Controllers/          # REST endpoints
+│   ├── Services/             # Parsing, OpenRouter, session store
+│   └── openrouter.local.json # Your API key (gitignored)
+├── web/                      # React frontend
+│   └── src/components/       # Chat, Upload, Workspace, Insights…
 └── DocuBuddy.sln
 ```
 
-## API Endpoints
+## API endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/documents/upload` | Upload a file |
 | POST | `/api/documents/url` | Ingest a public URL |
 | GET | `/api/documents/{id}` | Get session details |
+| DELETE | `/api/documents/{id}` | Remove session |
 | POST | `/api/documents/{id}/summary` | Generate document summary |
 | POST | `/api/chat` | Send a ChatBuddy message |
 | POST | `/api/chat/summary` | Summarize chat conversation |
 | POST | `/api/chat/faq` | Generate FAQ |
-| POST | `/api/settings/api-key` | Configure API key at runtime |
+| GET | `/api/settings/health` | API + OpenRouter status |
+| GET | `/api/settings/models` | List supported free models |
+| POST | `/api/settings/api-key` | Save API key + model |
+| POST | `/api/settings/model` | Change active model |
+| GET | `/health` | ASP.NET health check |
 
-## Supported File Types
+## Supported file types
 
 | Extension | Format |
 |-----------|--------|
-| `.pdf` | PDF documents |
+| `.pdf` | PDF (embedded text; not OCR for scans) |
 | `.docx` | Word documents |
-| `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`, `.log`, `.rtf` | Text-based files |
-| URL | Public web pages |
+| `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`, `.htm`, `.log`, `.rtf` | Text-based files |
+| URL | Public web pages (HTML stripped to text) |
+
+## Documentation
+
+| Doc | Description |
+|-----|-------------|
+| [docs/TUTORIAL.md](docs/TUTORIAL.md) | Architecture, sequence diagrams, configuration, FAQ |
+| [docs/ENTERPRISE.md](docs/ENTERPRISE.md) | Production hardening on the API |
+| [web/README.md](web/README.md) | Frontend development notes |
+
+### Refreshing screenshots
+
+With the API and web dev servers running:
+
+```powershell
+npm install --no-save playwright
+npx playwright install chromium
+$env:DOCUBUDDY_SAMPLE_PDF="C:\path\to\sample.pdf"
+node docs/scripts/capture-screenshots.mjs
+```
+
+Images are written to `docs/screenshots/` and `web/public/docs/screenshots/` (served at `/docs/screenshots/` in dev).
 
 ## License
 

@@ -2,6 +2,8 @@
 
 > **Who is this for?** You know a little JavaScript or C#, but want to understand *how DocuBuddy works end-to-end* — from uploading a PDF in the browser to getting an AI answer back from OpenRouter.
 
+![DocuBuddy welcome screen](../screenshots/01-welcome.png)
+
 ---
 
 ## Summary (30-second version)
@@ -10,10 +12,42 @@ DocuBuddy is a **two-part application**:
 
 | Part | Technology | Role |
 |------|------------|------|
-| **Frontend (Web)** | React + TypeScript | What you see in the browser — upload files, chat, view summaries |
-| **Backend (API)** | ASP.NET Core (C#) | Reads documents, stores sessions, talks to OpenRouter AI |
+| **Frontend (Web)** | React + TypeScript | Upload files, chat, insights, model selection |
+| **Backend (API)** | ASP.NET Core (C#) | Parses documents, stores sessions, calls OpenRouter |
 
-**Flow in one sentence:** You upload a document → the API extracts text → you ask a question → the API sends your question + document text to OpenRouter → OpenRouter's AI responds → you see the answer in ChatBuddy.
+**Flow in one sentence:** You upload a document → the API extracts text → you ask a question → the API sends your question + document text to OpenRouter → the AI responds → you see markdown in ChatBuddy.
+
+---
+
+## The UI at a glance
+
+### Welcome screen (no document loaded)
+
+Upload by drag-and-drop, **Browse files**, or paste a URL. If no API key is configured, a setup guide appears above the upload panel.
+
+![Welcome screen](../screenshots/01-welcome.png)
+
+### Three-panel workspace (document loaded)
+
+| Column | What you do |
+|--------|-------------|
+| **Source** | See title, type, character count, optional summary; remove source with trash icon in header |
+| **ChatBuddy** | Source-aware Q&A with markdown rendering |
+| **Insights** | Pick Document Summary, Conversation Brief, or FAQ |
+
+Drag vertical **grip handles** to resize. Use **panel close icons** in each header to collapse. **Restore layout** appears above the panels when any column is hidden.
+
+![Full workspace](../screenshots/02-workspace.png)
+
+![Collapsed panels](../screenshots/03-collapsed-panels.png)
+
+### Settings & models
+
+![Settings modal](../screenshots/04-settings.png)
+
+![Model comparison page](../screenshots/05-model-comparison.png)
+
+Default free model: `openai/gpt-oss-120b:free` (configurable in Settings or `openrouter.local.json`).
 
 ---
 
@@ -21,279 +55,237 @@ DocuBuddy is a **two-part application**:
 
 ```mermaid
 flowchart TB
-    subgraph Browser["🌐 Your Browser (React App)"]
+    subgraph Browser["Your Browser (React)"]
         UI[DocuBuddy UI]
-        Upload[Upload / URL Input]
-        Chat[ChatBuddy Panel]
-        Settings[Settings & Model Guide]
+        Upload[Upload / URL]
+        Chat[ChatBuddy]
+        Insights[Insights Panel]
+        Workspace[Resizable Workspace]
     end
 
-    subgraph API["⚙️ Backend API (ASP.NET Core)"]
-        Endpoints[REST API Endpoints]
+    subgraph API["Backend (ASP.NET Core)"]
+        Endpoints[REST Endpoints]
         Parser[Document Parser]
-        Store[(In-Memory Session Store)]
+        Store[(In-Memory Sessions)]
         OpenRouterSvc[OpenRouter Service]
     end
 
-    subgraph External["☁️ External Services"]
+    subgraph External["External"]
         OR[OpenRouter.ai]
-        Web[Public Web Pages]
+        Web[Public URLs]
     end
 
     UI --> Upload
     UI --> Chat
-    UI --> Settings
-    Upload -->|HTTP POST /api/documents/upload| Endpoints
-    Chat -->|HTTP POST /api/chat| Endpoints
-    Settings -->|HTTP POST /api/settings/api-key| Endpoints
+    UI --> Insights
+    Upload -->|POST /api/documents/*| Endpoints
+    Chat -->|POST /api/chat| Endpoints
+    Insights -->|POST summary / faq| Endpoints
 
     Endpoints --> Parser
     Endpoints --> Store
     Endpoints --> OpenRouterSvc
-
-    Parser -->|Fetch HTML| Web
-    OpenRouterSvc -->|Chat Completions API| OR
-    OR -->|AI Response JSON| OpenRouterSvc
+    Parser --> Web
+    OpenRouterSvc --> OR
+    OR --> OpenRouterSvc
     OpenRouterSvc --> Endpoints
-    Endpoints -->|JSON Response| UI
+    Endpoints --> UI
 ```
 
 ---
 
-## What Happens When You Upload a PDF?
-
-This is the most common path. Follow the diagram step by step.
+## What happens when you upload a PDF?
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant Browser as React Frontend
+    participant Browser as React
     participant API as DocuBuddy API
     participant Parser as Document Parser
-    participant PdfPig as PdfPig Library
+    participant PdfPig as PdfPig
     participant Store as Session Store
 
-    User->>Browser: Drag & drop report.pdf
-    Browser->>API: POST /api/documents/upload (multipart file)
-    API->>Parser: ParseFileAsync(file)
-    Parser->>PdfPig: Open PDF stream, read each page
-    PdfPig-->>Parser: Raw text from all pages
-    Parser->>Parser: Normalize (trim lines, clean whitespace)
-    Parser-->>API: title + content string
-    API->>Store: Create DocumentSession (id, content, metadata)
-    Store-->>API: Session saved
-    API-->>Browser: { sessionId, title, characterCount }
-    Browser->>API: GET /api/documents/{id}
-    API-->>Browser: Full session (ready for chat)
+    User->>Browser: Drop report.pdf
+    Browser->>API: POST /api/documents/upload
+    API->>Parser: ParseFileAsync
+    Parser->>PdfPig: Read pages as text
+    PdfPig-->>Parser: Raw text
+    Parser-->>API: title + content
+    API->>Store: Create DocumentSession
+    API-->>Browser: session JSON
     Browser->>User: Show 3-panel workspace
 ```
 
-### How PDF parsing works (plain English)
+### PDF parsing (plain English)
 
-1. **PdfPig** is a C# library (`UglyToad.PdfPig`) that opens the PDF binary file.
-2. It loops through **each page** and extracts visible text characters.
-3. The text is **not** OCR (it won't read scanned images well) — it reads text embedded in the PDF.
-4. Lines are cleaned up and stored in memory as one big string (up to 120,000 characters).
+1. **PdfPig** (`UglyToad.PdfPig`) opens the PDF and reads embedded text per page.
+2. This is **not OCR** — scanned image PDFs may return little or no text.
+3. Content is normalized and capped (large docs may be truncated for storage and AI context).
 
 **Other formats:**
-- **DOCX** → `DocumentFormat.OpenXml` reads Word paragraph text
-- **TXT/MD** → read as UTF-8 text
-- **URL** → `HttpClient` downloads HTML → `HtmlAgilityPack` strips tags/scripts and extracts body text
+
+- **DOCX** → Open XML paragraph text
+- **TXT/MD/…** → UTF-8 read
+- **URL** → HTTP fetch + HTML stripped to body text
 
 ---
 
-## What Happens When You Ask ChatBuddy a Question?
+## What happens when you ask ChatBuddy?
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant Browser as React Frontend
-    participant API as DocuBuddy API
+    participant Browser as React
+    participant API as API
     participant Store as Session Store
     participant AI as OpenRouter Service
     participant OR as OpenRouter.ai
 
-    User->>Browser: "What are the main risks in this report?"
-    Browser->>API: POST /api/chat { sessionId, message }
-    API->>Store: Get session by ID
-    Store-->>API: Session with document content + chat history
-    API->>Store: Add user message to history
-    API->>AI: AnswerQuestionAsync(session, question)
-
-    Note over AI: Builds prompt with:<br/>1. System instructions<br/>2. Full document text (truncated if huge)<br/>3. Recent chat history<br/>4. User question
-
+    User->>Browser: "What are the main risks?"
+    Browser->>API: POST /api/chat
+    API->>Store: Load session + history
+    API->>AI: Build prompt with document + question
     AI->>OR: POST /v1/chat/completions
-    Note over OR: Model e.g. gemini-2.0-flash-exp:free<br/>processes the prompt
-    OR-->>AI: { choices: [{ message: { content: "..." } }] }
-    AI-->>API: Answer text (markdown)
+    OR-->>AI: Markdown answer
     API->>Store: Save assistant message
-    API-->>Browser: Chat response JSON
-    Browser->>User: Display answer in ChatBuddy panel
+    API-->>Browser: Response JSON
+    Browser->>User: Render in ChatBuddy
 ```
 
-### Key concept: **Source-aware AI**
+### Source-aware AI
 
-ChatBuddy doesn't "know" your document by magic. The API **copies the document text into the AI prompt** every time you ask a question. The AI is instructed to answer **only from that text**.
-
-Think of it like giving a colleague a printed report and saying: *"Read this, then answer my question."*
+The API **includes document text in the system prompt** each time. The model is instructed to answer from that source only — like handing a colleague the report and asking a question.
 
 ---
 
-## Document Summary & FAQ Flow
+## Insights flow
 
 ```mermaid
 flowchart LR
-    A[User clicks Doc Summary] --> B[POST /api/documents/id/summary]
-    B --> C[OpenRouter: Summarize prompt + document]
-    C --> D[Markdown summary returned]
-    D --> E[Shown in AI Insights panel]
-
-    F[User clicks Generate FAQ] --> G[POST /api/chat/faq]
-    G --> H[OpenRouter: Document + chat history]
-    H --> I[FAQ markdown returned]
+    A[Document Summary] --> B[POST /api/documents/id/summary]
+    C[Conversation Brief] --> D[POST /api/chat/summary]
+    E[FAQ Generator] --> F[POST /api/chat/faq]
+    B --> G[OpenRouter]
+    D --> G
+    F --> G
+    G --> H[Markdown in Insights panel]
 ```
 
 ---
 
-## OpenRouter — What Is It?
+## OpenRouter
 
-[OpenRouter](https://openrouter.ai) is a **gateway to many AI models** through one API.
-
-Instead of signing up with Google, OpenAI, Meta separately, you:
-1. Get **one API key** from OpenRouter
-2. Pick a **model name** (e.g. `google/gemini-2.0-flash-exp:free`)
-3. Send the same JSON format OpenAI uses
-
-DocuBuddy sends requests like:
+[OpenRouter](https://openrouter.ai) is a single API for many models. DocuBuddy uses the OpenAI-compatible chat format:
 
 ```json
 {
-  "model": "google/gemini-2.0-flash-exp:free",
+  "model": "openai/gpt-oss-120b:free",
   "messages": [
-    { "role": "system", "content": "You are ChatBuddy... SOURCE DOCUMENT: ..." },
+    { "role": "system", "content": "You are ChatBuddy… SOURCE DOCUMENT: …" },
     { "role": "user", "content": "What is the conclusion?" }
   ]
 }
 ```
 
-OpenRouter returns:
-
-```json
-{
-  "choices": [
-    { "message": { "content": "Based on the document, the conclusion is..." } }
-  ]
-}
-```
+Get a key at [openrouter.ai/keys](https://openrouter.ai/keys).
 
 ---
 
-## Project Folder Structure
+## Project folder structure
 
 ```
 DocuBuddy/
 ├── docs/
-│   └── TUTORIAL.md          ← You are here
-├── src/
-│   └── DocuBuddy.Api/       ← C# Backend
-│       ├── Controllers/     ← API routes (upload, chat, settings)
-│       ├── Services/        ← Business logic (parse, AI, storage)
-│       ├── Models/          ← Data shapes (sessions, messages)
-│       ├── Middleware/      ← Cross-cutting (errors, logging, security)
-│       ├── Configuration/   ← Settings & model lists
-│       ├── openrouter.local.json.example  ← API key template (copy this!)
-│       └── Program.cs       ← App startup & wiring
-├── web/                     ← React Frontend
+│   ├── TUTORIAL.md           ← You are here
+│   ├── ENTERPRISE.md
+│   └── screenshots/
+├── src/DocuBuddy.Api/
+│   ├── Controllers/
+│   ├── Services/
+│   ├── openrouter.local.json.example
+│   └── Program.cs
+├── web/
 │   └── src/
-│       ├── components/      ← UI pieces (Chat, Upload, Header...)
-│       ├── api/client.ts    ← Calls to backend API
-│       ├── data/modelGuide.ts ← Free model comparison data
-│       └── App.tsx          ← Main app layout
-└── start.bat                ← Launch both servers (Windows)
+│       ├── components/       # ResizableWorkspace, ChatPanel, …
+│       ├── api/client.ts
+│       └── App.tsx
+└── start.bat
 ```
 
 ---
 
-## How Frontend Talks to Backend
+## Frontend ↔ backend in development
 
-During development, Vite **proxies** `/api/*` requests to the backend:
+Vite proxies `/api/*` to the backend:
 
 ```
-Browser: http://localhost:5173/api/chat
-         ↓ (Vite proxy)
-API:     http://localhost:5086/api/chat
+Browser:  http://localhost:5173/api/chat
+              ↓ proxy
+API:      http://localhost:5086/api/chat
 ```
-
-This avoids CORS issues while coding locally.
 
 ---
 
-## Configuration: OpenRouter API Key
+## Configuration
 
-**Never commit your API key to GitHub.**
+**Do not commit your API key.**
 
-Create this file (copy from the template):
-
-```
-src/DocuBuddy.Api/openrouter.local.json
-```
+Copy `src/DocuBuddy.Api/openrouter.local.json.example` → `openrouter.local.json`:
 
 ```json
 {
   "OpenRouter": {
     "ApiKey": "sk-or-v1-your-key-here",
-    "Model": "google/gemini-2.0-flash-exp:free"
+    "Model": "openai/gpt-oss-120b:free"
   }
 }
 ```
 
-On startup, the API:
-1. Loads this file
-2. Validates the key against OpenRouter (`GET /auth/key`)
-3. Reports status to the frontend health endpoint
-
-You can also set the key via **Settings** in the web UI — it saves to the same file.
+On startup the API validates the key. You can also save via **Settings** in the UI.
 
 ---
 
-## Running the Application
+## Running the app
 
 **Terminal 1 — API:**
-```bash
+
+```powershell
 cd src/DocuBuddy.Api
 dotnet run
 ```
-→ Runs at `http://localhost:5086`
 
 **Terminal 2 — Web:**
-```bash
+
+```powershell
 cd web
 npm install
 npm run dev
 ```
-→ Runs at `http://localhost:5173`
 
-Or double-click `start.bat` on Windows.
+Open `http://localhost:5173`
 
 ---
 
-## API Endpoints Cheat Sheet
+## API cheat sheet
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| `POST` | `/api/documents/upload` | Upload PDF, DOCX, TXT, etc. |
-| `POST` | `/api/documents/url` | Fetch a public web page |
-| `GET` | `/api/documents/{id}` | Get session + chat history |
-| `POST` | `/api/documents/{id}/summary` | AI document summary |
-| `POST` | `/api/chat` | Ask ChatBuddy a question |
-| `POST` | `/api/chat/summary` | Summarize the conversation |
-| `POST` | `/api/chat/faq` | Generate FAQ |
-| `GET` | `/api/settings/health` | API + OpenRouter status |
-| `POST` | `/api/settings/api-key` | Save & validate API key |
+| POST | `/api/documents/upload` | Upload file |
+| POST | `/api/documents/url` | Fetch URL |
+| GET | `/api/documents/{id}` | Get session |
+| DELETE | `/api/documents/{id}` | Delete session |
+| POST | `/api/documents/{id}/summary` | Document summary |
+| POST | `/api/chat` | ChatBuddy message |
+| POST | `/api/chat/summary` | Conversation brief |
+| POST | `/api/chat/faq` | FAQ |
+| GET | `/api/settings/health` | Health + key status |
+| GET | `/api/settings/models` | Supported models |
+| POST | `/api/settings/api-key` | Save key + model |
+| POST | `/api/settings/model` | Change model only |
 
 ---
 
-## Data Model (What Gets Stored)
+## Data model
 
 ```mermaid
 erDiagram
@@ -304,61 +296,42 @@ erDiagram
         string SourceType
         string Content
         string Summary
-        datetime CreatedAt
     }
     ChatMessage {
         guid Id
         string Role
         string Content
-        datetime Timestamp
     }
 ```
 
-Sessions live **in memory** — restarting the API clears them. (Enterprise deployments would use a database.)
+Sessions are **in-memory** — restarting the API clears them.
 
 ---
 
-## Technology Choices — Why These?
+## Common questions
 
-| Choice | Reason |
-|--------|--------|
-| **ASP.NET Core** | Your C# expertise; fast, production-grade API |
-| **React + Vite** | Modern UI; hot reload; TypeScript safety |
-| **Tailwind CSS** | Utility-first styling; professional look without Bootstrap bloat |
-| **PdfPig** | Pure C# PDF text extraction; no native dependencies |
-| **OpenRouter** | One API key; access to many free models |
-| **In-memory store** | Simple for learning; swap for SQL/Redis later |
+**Where does the AI run?**  
+On OpenRouter's servers. Your document text is sent in each AI request.
 
----
+**Why is my PDF empty?**  
+Likely a scanned PDF without embedded text — OCR is not included yet.
 
-## Common Beginner Questions
+**Long documents?**  
+Stored up to ~120K characters; AI prompts use a smaller window with truncation notices.
 
-**Q: Where does the AI "live"?**  
-A: On OpenRouter's servers. DocuBuddy sends text to them and gets text back. Your document content is included in each request.
-
-**Q: Is my document sent to the internet?**  
-A: Yes — to OpenRouter's API when you summarize or chat. Use documents you're allowed to share with third-party AI services.
-
-**Q: Why did my PDF return empty text?**  
-A: Scanned PDFs (images of pages) need OCR. DocuBuddy extracts embedded text only.
-
-**Q: What if the document is very long?**  
-A: Content is stored up to 120K chars. AI prompts use the first ~28K chars with a truncation notice.
-
-**Q: Can I use a paid model?**  
-A: Yes — enter any OpenRouter model ID in Settings → Custom model.
+**Paid models?**  
+Enter a custom model ID in Settings if OpenRouter supports it.
 
 ---
 
-## Next Steps for Learning
+## Next steps
 
-1. Set up your OpenRouter key (see template above)
-2. Upload a short PDF and ask ChatBuddy 3 questions
-3. Read `DocumentParserService.cs` — see PDF extraction
-4. Read `OpenRouterService.cs` — see how prompts are built
-5. Read `web/src/api/client.ts` — see frontend HTTP calls
-6. Try changing the system prompt in `OpenRouterService.cs` and observe different AI behavior
+1. Configure `openrouter.local.json`
+2. Upload a short PDF and ask ChatBuddy three questions
+3. Read `DocumentParserService.cs` and `OpenRouterService.cs`
+4. Read `web/src/api/client.ts` for HTTP calls
+5. Try collapsible panels and model comparison at `/models`
 
 ---
 
-*Built with DocuBuddy — Where Enterprise Meets Edgy*
+*DocuBuddy — Enterprise document intelligence · ASP.NET Core & React*

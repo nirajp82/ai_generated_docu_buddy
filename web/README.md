@@ -1,73 +1,64 @@
-# React + TypeScript + Vite
+# DocuBuddy Web Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript + Vite + Tailwind CSS v4 UI for DocuBuddy.
 
-Currently, two official plugins are available:
+![Welcome screen](../docs/screenshots/01-welcome.png)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Prerequisites
 
-## React Compiler
+- Node.js 20+
+- DocuBuddy API running at `http://localhost:5086` (see root [README.md](../README.md))
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Development
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```powershell
+cd web
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Open `http://localhost:5173` — API requests to `/api/*` are proxied to port 5086.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Dev server with HMR |
+| `npm run build` | Typecheck + production build → `dist/` |
+| `npm run preview` | Preview production build |
+| `npm run lint` | ESLint |
+
+## Key routes
+
+| Path | Component | Description |
+|------|-----------|-------------|
+| `/` | `App.tsx` | Upload, workspace, settings |
+| `/models` | `ModelsPage.tsx` | Free model comparison (new tab from header) |
+
+## Main components
+
+| Component | Role |
+|-----------|------|
+| `ResizableWorkspace` | Three-column layout, drag resize, collapsible panels |
+| `UploadPanel` | File drop, browse, URL input |
+| `SourcePanel` | Active document metadata + summary |
+| `ChatPanel` | Source-aware chat with markdown |
+| `InsightsPanel` | Document summary, conversation brief, FAQ |
+| `Header` | Model selector, theme, settings |
+| `SettingsModal` | OpenRouter API key configuration |
+
+## Workspace layout
+
+- **Collapse** — panel close icon in each column header (`PanelLeftClose` / `PanelRightClose` / `FoldHorizontal`)
+- **Expand** — click collapsed rail (`PanelLeftOpen` / `PanelRightOpen` / `UnfoldHorizontal`)
+- **Restore layout** — button above panels when any column is collapsed
+- Layout persisted in `localStorage` (`docubuddy-column-widths`, `docubuddy-panel-collapsed`)
+
+## Static docs
+
+Tutorial served at `/docs/TUTORIAL.md` from `public/docs/`. Screenshots at `/docs/screenshots/`.
+
+## Learn more
+
+- [Root README](../README.md) — quick start and screenshots
+- [docs/TUTORIAL.md](../docs/TUTORIAL.md) — full architecture guide
